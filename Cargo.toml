@@ -1,0 +1,16 @@
+[package]
+name = "ezstat"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Tiny client for EzStat (https://ezstat.dev): record counts and values, read stats. StatHat-compatible metrics."
+license = "MIT"
+homepage = "https://ezstat.dev"
+documentation = "https://docs.rs/ezstat"
+repository = "https://github.com/clira-dev/ezstat-rs"
+readme = "README.md"
+keywords = ["metrics", "stathat", "statsd", "monitoring", "ezstat"]
+categories = ["api-bindings", "development-tools::debugging"]
+
+[dependencies]
+ureq = "2"
