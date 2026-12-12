@@ -4,9 +4,9 @@ A tiny blocking client for **[EzStat](https://ezstat.dev/?ref=crates)**, a simpl
 
 ```toml
 [dependencies]
-ezstat = { git = "https://github.com/clira-dev/ezstat-rs" }
+ezstat = "0.1.0"
 ```
-Or add it from the command line: `cargo add --git https://github.com/clira-dev/ezstat-rs`.
+Or add it from the command line: `cargo add ezstat`. It is published on [crates.io](https://crates.io/crates/ezstat). To use the latest `main` instead: `cargo add --git https://github.com/clira-dev/ezstat-rs`.
 
 ```rust
 let ez = ezstat::EzStat::new(std::env::var("EZSTAT_API_KEY")?);
