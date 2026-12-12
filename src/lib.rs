@@ -22,7 +22,11 @@ pub enum Error {
     InvalidStatName(String),
     /// EzStat rejected the request. `msg` is the `/ez` `msg` field, or the v1 `error` field.
     /// A 200 body with `status: "error"` is also reported here (default `/ez` behaviour).
-    Rejected { status: u16, msg: String, body: String },
+    Rejected {
+        status: u16,
+        msg: String,
+        body: String,
+    },
     /// Network or I/O failure.
     Transport(String),
 }
@@ -57,12 +61,24 @@ pub struct BatchItem {
 impl BatchItem {
     /// A counter increment.
     pub fn count(stat: impl Into<String>, count: u64) -> Self {
-        Self { stat: stat.into(), count: Some(count), value: None, t: None, ikey: None }
+        Self {
+            stat: stat.into(),
+            count: Some(count),
+            value: None,
+            t: None,
+            ikey: None,
+        }
     }
 
     /// A value measurement.
     pub fn value(stat: impl Into<String>, value: f64) -> Self {
-        Self { stat: stat.into(), count: None, value: Some(value), t: None, ikey: None }
+        Self {
+            stat: stat.into(),
+            count: None,
+            value: Some(value),
+            t: None,
+            ikey: None,
+        }
     }
 
     /// Unix-seconds timestamp (`t`) for this item.
@@ -90,7 +106,8 @@ pub struct EzStat {
 pub fn valid_stat_name(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 128
-        && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '.' | '_' | '-'))
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '.' | '_' | '-'))
 }
 
 impl EzStat {
@@ -103,9 +120,18 @@ impl EzStat {
     pub fn with_base_url(api_key: impl Into<String>, base: &str) -> Self {
         let agent = ureq::AgentBuilder::new()
             .timeout(Duration::from_secs(5))
-            .user_agent(concat!("ezstat-rs/", env!("CARGO_PKG_VERSION"), " (+https://ezstat.dev)"))
+            .user_agent(concat!(
+                "ezstat-rs/",
+                env!("CARGO_PKG_VERSION"),
+                " (+https://ezstat.dev)"
+            ))
             .build();
-        Self { key: api_key.into(), base: base.trim_end_matches('/').to_string(), agent, strict: false }
+        Self {
+            key: api_key.into(),
+            base: base.trim_end_matches('/').to_string(),
+            agent,
+            strict: false,
+        }
     }
 
     /// When true, writes send `X-EzStat-Strict: 1` (429 when the datapoint quota is exceeded).
@@ -133,7 +159,10 @@ impl EzStat {
                 return Err(Error::InvalidStatName(item.stat.clone()));
             }
             if item.count.is_none() && item.value.is_none() {
-                return Err(Error::InvalidStatName(format!("{} (needs count or value)", item.stat)));
+                return Err(Error::InvalidStatName(format!(
+                    "{} (needs count or value)",
+                    item.stat
+                )));
             }
             if i > 0 {
                 data.push(',');
@@ -141,7 +170,11 @@ impl EzStat {
             data.push_str(&batch_item_json(item));
         }
         data.push(']');
-        let payload = format!("{{\"ezkey\":\"{}\",\"data\":{}}}", json_escape(&self.key), data);
+        let payload = format!(
+            "{{\"ezkey\":\"{}\",\"data\":{}}}",
+            json_escape(&self.key),
+            data
+        );
         let mut req = self
             .agent
             .post(&format!("{}/ez", self.base))
@@ -226,9 +259,9 @@ fn json_field(body: &str, key: &str) -> Option<String> {
             let rest = rest.trim_start();
             if let Some(rest) = rest.strip_prefix(':') {
                 let rest = rest.trim_start();
-                if rest.starts_with('"') {
+                if let Some(rest) = rest.strip_prefix('"') {
                     let mut out = String::new();
-                    let mut chars = rest[1..].chars();
+                    let mut chars = rest.chars();
                     while let Some(c) = chars.next() {
                         if c == '\\' {
                             match chars.next() {
@@ -246,7 +279,9 @@ fn json_field(body: &str, key: &str) -> Option<String> {
                     }
                     return Some(out);
                 }
-                let end = rest.find(|c: char| matches!(c, ',' | '}' | ']' | ' ' | '\n' | '\r' | '\t')).unwrap_or(rest.len());
+                let end = rest
+                    .find([',', '}', ']', ' ', '\n', '\r', '\t'])
+                    .unwrap_or(rest.len());
                 return Some(rest[..end].to_string());
             }
         }
@@ -266,14 +301,18 @@ fn status_is_error(body: &str) -> Option<String> {
 }
 
 fn message_of(body: &str) -> String {
-    json_field(body, "msg").or_else(|| json_field(body, "error")).unwrap_or_default()
+    json_field(body, "msg")
+        .or_else(|| json_field(body, "error"))
+        .unwrap_or_default()
 }
 
 fn finish(r: Result<ureq::Response, ureq::Error>) -> Result<String, Error> {
     match r {
         Ok(resp) => {
             let status = resp.status();
-            let body = resp.into_string().map_err(|e| Error::Transport(e.to_string()))?;
+            let body = resp
+                .into_string()
+                .map_err(|e| Error::Transport(e.to_string()))?;
             if let Some(msg) = status_is_error(&body) {
                 return Err(Error::Rejected { status, msg, body });
             }
@@ -281,7 +320,11 @@ fn finish(r: Result<ureq::Response, ureq::Error>) -> Result<String, Error> {
         }
         Err(ureq::Error::Status(status, resp)) => {
             let body = resp.into_string().unwrap_or_default();
-            Err(Error::Rejected { status, msg: message_of(&body), body })
+            Err(Error::Rejected {
+                status,
+                msg: message_of(&body),
+                body,
+            })
         }
         Err(e) => Err(Error::Transport(e.to_string())),
     }
@@ -294,7 +337,10 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
 
-    fn one_shot(status_line: &'static str, body: &'static str) -> (String, thread::JoinHandle<String>) {
+    fn one_shot(
+        status_line: &'static str,
+        body: &'static str,
+    ) -> (String, thread::JoinHandle<String>) {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());
         let h = thread::spawn(move || {
@@ -308,7 +354,11 @@ mod tests {
                 if let Some(end) = text.find("\r\n\r\n") {
                     let len = text[..end]
                         .lines()
-                        .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap()))
+                        .find_map(|l| {
+                            l.to_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap())
+                        })
                         .unwrap_or(0);
                     if data.len() >= end + 4 + len || n == 0 {
                         break;
@@ -319,7 +369,12 @@ mod tests {
                 }
             }
             let req = String::from_utf8_lossy(&data).to_string();
-            write!(s, "HTTP/1.1 {status_line}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            write!(
+                s,
+                "HTTP/1.1 {status_line}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
             req
         });
         (url, h)
@@ -335,7 +390,9 @@ mod tests {
     #[test]
     fn count_sends_ez_form_without_strict_by_default() {
         let (url, h) = one_shot("200 OK", r#"{"status":200,"msg":"ok"}"#);
-        let out = EzStat::with_base_url("KEY", &url).count("signups", 2).unwrap();
+        let out = EzStat::with_base_url("KEY", &url)
+            .count("signups", 2)
+            .unwrap();
         let req = h.join().unwrap();
         assert!(out.contains("ok"));
         assert!(req.starts_with("POST /ez "));
@@ -346,18 +403,28 @@ mod tests {
     #[test]
     fn strict_sends_header() {
         let (url, h) = one_shot("200 OK", r#"{"status":200,"msg":"ok"}"#);
-        EzStat::with_base_url("KEY", &url).with_strict(true).count("signups", 1).unwrap();
+        EzStat::with_base_url("KEY", &url)
+            .with_strict(true)
+            .count("signups", 1)
+            .unwrap();
         let req = h.join().unwrap();
         assert!(req.to_lowercase().contains("x-ezstat-strict: 1"));
     }
 
     #[test]
     fn http_200_status_error_is_rejected_with_msg() {
-        let (url, h) = one_shot("200 OK", r#"{"status":"error","msg":"datapoint limit reached"}"#);
-        let e = EzStat::with_base_url("KEY", &url).count("x", 1).unwrap_err();
+        let (url, h) = one_shot(
+            "200 OK",
+            r#"{"status":"error","msg":"datapoint limit reached"}"#,
+        );
+        let e = EzStat::with_base_url("KEY", &url)
+            .count("x", 1)
+            .unwrap_err();
         h.join().unwrap();
         match e {
-            Error::Rejected { status: 200, msg, .. } => assert_eq!(msg, "datapoint limit reached"),
+            Error::Rejected {
+                status: 200, msg, ..
+            } => assert_eq!(msg, "datapoint limit reached"),
             other => panic!("unexpected {other:?}"),
         }
     }
@@ -368,12 +435,16 @@ mod tests {
         EzStat::with_base_url("KEY", &url)
             .batch(&[
                 BatchItem::count("a", 1),
-                BatchItem::value("b", 1.6).with_t(1_700_000_000).with_ikey("id-1"),
+                BatchItem::value("b", 1.6)
+                    .with_t(1_700_000_000)
+                    .with_ikey("id-1"),
             ])
             .unwrap();
         let req = h.join().unwrap();
         assert!(req.starts_with("POST /ez "));
-        assert!(req.to_lowercase().contains("content-type: application/json"));
+        assert!(req
+            .to_lowercase()
+            .contains("content-type: application/json"));
         assert!(req.contains(r#"{"ezkey":"KEY","data":[{"stat":"a","count":1},{"stat":"b","value":1.6,"t":1700000000,"ikey":"id-1"}]}"#));
     }
 
@@ -383,15 +454,25 @@ mod tests {
         let e = EzStat::with_base_url("KEY", &url).batch(&[]).unwrap_err();
         h.join().unwrap();
         match e {
-            Error::Rejected { status: 200, msg, .. } => assert_eq!(msg, "empty data array"),
+            Error::Rejected {
+                status: 200, msg, ..
+            } => assert_eq!(msg, "empty data array"),
             other => panic!("unexpected {other:?}"),
         }
 
-        let (url, h) = one_shot("429 Too Many Requests", r#"{"status":"error","msg":"datapoint limit reached"}"#);
-        let e = EzStat::with_base_url("KEY", &url).with_strict(true).value("x", 1.5).unwrap_err();
+        let (url, h) = one_shot(
+            "429 Too Many Requests",
+            r#"{"status":"error","msg":"datapoint limit reached"}"#,
+        );
+        let e = EzStat::with_base_url("KEY", &url)
+            .with_strict(true)
+            .value("x", 1.5)
+            .unwrap_err();
         h.join().unwrap();
         match e {
-            Error::Rejected { status: 429, msg, .. } => assert_eq!(msg, "datapoint limit reached"),
+            Error::Rejected {
+                status: 429, msg, ..
+            } => assert_eq!(msg, "datapoint limit reached"),
             other => panic!("unexpected {other:?}"),
         }
     }
