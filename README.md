@@ -4,8 +4,10 @@ A tiny blocking client for **[EzStat](https://ezstat.dev/?ref=crates)**, a simpl
 
 ```toml
 [dependencies]
-ezstat = { git = "https://github.com/clira-dev/ezstat-rs" }  # crates.io release coming soon
+ezstat = { git = "https://github.com/clira-dev/ezstat-rs" }
 ```
+Or add it from the command line: `cargo add --git https://github.com/clira-dev/ezstat-rs`.
+
 ```rust
 let ez = ezstat::EzStat::new(std::env::var("EZSTAT_API_KEY")?);
 ez.count("signups", 1)?;                 // stat is created on first write
